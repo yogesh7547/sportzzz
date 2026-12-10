@@ -141,7 +141,8 @@ export function attatchWebsocketServer(server) {
     }
   });
 
-  wss.on("connection", (socket) => {
+  wss.on("connection", (socket, req) => {
+  console.log("[WS] New connection:", req.url);
     socket.isAlive = true;
     socket.on("pong", () => {
       socket.isAlive = true;
@@ -187,5 +188,16 @@ export function attatchWebsocketServer(server) {
     broadcastToMatch(matchId, { type: "commentary", data: comment });
   }
 
-  return { broadcastMatchCreated, broadcastCommentary };
+  function broadcastScoreUpdate(scoreData) {
+  broadcastToAll(wss, {
+    type: "score_update",
+    matchId: scoreData.matchId,
+    data: {
+      homeScore: scoreData.homeScore,
+      awayScore: scoreData.awayScore,
+    },
+  });
+}
+
+  return { broadcastMatchCreated, broadcastCommentary , broadcastScoreUpdate};
 }

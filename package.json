@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test",
     "dev": "node --watch src/index.js",
+    "dev:simulate-match": "node scripts/simulate-match.js",
     "start": "node src/index.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
@@ -27,15 +28,29 @@
   "dependencies": {
     "@arcjet/inspect": "^1.5.0",
     "@arcjet/node": "^1.5.0",
+    "@hookform/resolvers": "^7.0.9",
+    "@tanstack/react-query": "^5.108.4",
+    "apminsight": "^5.6.1",
+    "axios": "^1.21.1",
+    "clsx": "^2.1.1",
+    "cors": "^2.8.6",
+    "date-fns": "^4.4.0",
     "dotenv": "^18.0.7",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",
+    "lucide-react": "^1.81.0",
     "pg": "^8.23.1",
+    "react-hook-form": "^7.92.0",
+    "react-router-dom": "^7.18.7",
+    "tailwind-merge": "^3.7.1",
     "ws": "^8.22.0",
     "wscat": "^6.1.0",
-    "zod": "^4.6.6"
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
     "drizzle-kit": "^0.31.11"
   }
 }
