@@ -1,7 +1,45 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { fetchMatchCommentary, fetchMatches } from "../services/api";
-import { Commentary, Match, WSMessage } from "../types";
+import { fetchMatchCommentary, fetchMatches, fetchMatchEvents } from "../services/api";
+import { Commentary, Match, WSMessage, MatchEvent } from "../types";
 import { useWebSocket } from "./useWebSocket";
+
+const mergeMatchEvents = (
+  existing: MatchEvent[],
+  incoming: MatchEvent[]
+): MatchEvent[] => {
+  const eventsById = new Map<string, MatchEvent>();
+
+  existing.forEach((event) => {
+    eventsById.set(String(event.id), event);
+  });
+
+  incoming.forEach((event) => {
+    eventsById.set(String(event.id), event);
+  });
+
+  return Array.from(eventsById.values()).sort((a, b) => {
+    // Prefer the actual event timestamp when available.
+    if (a.occurredAt && b.occurredAt) {
+      const difference =
+        Date.parse(a.occurredAt) - Date.parse(b.occurredAt);
+
+      if (difference !== 0) return difference;
+    }
+
+    // Otherwise, use the match minute.
+    if (a.minute != null && b.minute != null && a.minute !== b.minute) {
+      return a.minute - b.minute;
+    }
+
+    // Fall back to database insertion time.
+    const timeDifference =
+      Date.parse(a.createdAt) - Date.parse(b.createdAt);
+
+    if (timeDifference !== 0) return timeDifference;
+
+    return Number(a.id) - Number(b.id);
+  });
+};
 
 interface UseMatchData {
   matches: Match[];
@@ -9,6 +47,8 @@ interface UseMatchData {
   error: string | null;
   commentary: Commentary[];
   isCommentaryLoading: boolean;
+  events: MatchEvent[];
+  isEventsLoading: boolean;
   wsError: string | null;
   status: ReturnType<typeof useWebSocket>["status"];
   activeMatchId: string | number | null;
@@ -25,6 +65,8 @@ export const useMatchData = (): UseMatchData => {
   const [error, setError] = useState<string | null>(null);
   const [commentary, setCommentary] = useState<Commentary[]>([]);
   const [isCommentaryLoading, setIsCommentaryLoading] = useState(false);
+  const [events, setEvents] = useState<MatchEvent[]>([]);
+  const [isEventsLoading, setIsEventsLoading] = useState(false);
   const [wsError, setWsError] = useState<string | null>(null);
   const [activeMatchId, setActiveMatchId] = useState<string | number | null>(null);
   const [newMatchesCount, setNewMatchesCount] = useState(0);
@@ -33,6 +75,7 @@ export const useMatchData = (): UseMatchData => {
   const hasLoadedRef = useRef(false);
   const knownMatchIdsRef = useRef(new Set<string>());
   const newMatchesTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const hasConnectedOnceRef = useRef(false);
 
   const handleWSMessage = useCallback((msg: WSMessage) => {
     switch (msg.type) {
@@ -50,7 +93,7 @@ export const useMatchData = (): UseMatchData => {
             return match;
           })
         );
-      break;
+        break;
       case "commentary": {
         if (
           latestMatchIdRef.current == null ||
@@ -63,6 +106,17 @@ export const useMatchData = (): UseMatchData => {
           createdAt: msg.data.createdAt ?? new Date().toISOString(),
         };
         setCommentary((prev) => [normalized, ...prev]);
+        break;
+      }
+      case "match_event": {
+        if (
+          latestMatchIdRef.current == null ||
+          String(msg.data.matchId) !== String(latestMatchIdRef.current)
+        ) {
+          return;
+        }
+
+        setEvents((prev) => mergeMatchEvents(prev, [msg.data]));
         break;
       }
       case "error":
@@ -87,6 +141,36 @@ export const useMatchData = (): UseMatchData => {
     subscribeMatch,
     unsubscribeMatch,
   } = useWebSocket(handleWSMessage);
+
+  const loadMatchEvents = useCallback(
+    async (id: string | number, showLoading = true) => {
+      if (showLoading) {
+        setIsEventsLoading(true);
+      }
+
+      try {
+        const response = await fetchMatchEvents(id, 50);
+
+        if (String(latestMatchIdRef.current) !== String(id)) {
+          return;
+        }
+
+        setEvents((prev) =>
+          mergeMatchEvents(prev, response.data || [])
+        );
+      } catch (error) {
+        console.error("[Events] Failed to load match events:", error);
+      } finally {
+        if (
+          showLoading &&
+          String(latestMatchIdRef.current) === String(id)
+        ) {
+          setIsEventsLoading(false);
+        }
+      }
+    },
+    []
+  );
 
   const loadMatches = useCallback(async () => {
     if (!hasLoadedRef.current) {
@@ -139,11 +223,15 @@ export const useMatchData = (): UseMatchData => {
         if (subscribedMatchIdsRef.current.has(matchId) && match.status.toLowerCase() === "finished") {
           subscribedMatchIdsRef.current.delete(matchId);
           unsubscribeMatch(match.id);
-          if (latestMatchIdRef.current == match.id) {
+          if (String(latestMatchIdRef.current) === matchId) {
             setActiveMatchId(null);
             latestMatchIdRef.current = null;
+
             setCommentary([]);
             setIsCommentaryLoading(false);
+
+            setEvents([]);
+            setIsEventsLoading(false);
           }
         }
       });
@@ -174,6 +262,19 @@ export const useMatchData = (): UseMatchData => {
   }, [connectGlobal]);
 
   useEffect(() => {
+    if (status !== "connected") return;
+
+    if (
+      hasConnectedOnceRef.current &&
+      latestMatchIdRef.current != null
+    ) {
+      void loadMatchEvents(latestMatchIdRef.current, false);
+    }
+
+    hasConnectedOnceRef.current = true;
+  }, [status, loadMatchEvents]);
+
+  useEffect(() => {
     latestMatchIdRef.current = activeMatchId;
   }, [activeMatchId]);
 
@@ -197,6 +298,10 @@ export const useMatchData = (): UseMatchData => {
     (id: string | number) => {
       setCommentary([]);
       setIsCommentaryLoading(true);
+
+      setEvents([]);
+      setIsEventsLoading(true);
+
       setWsError(null);
       latestMatchIdRef.current = id;
       if (activeMatchId != null && activeMatchId != id) {
@@ -205,9 +310,13 @@ export const useMatchData = (): UseMatchData => {
         unsubscribeMatch(activeMatchId);
       }
       setActiveMatchId(id);
+
       const matchId = String(id);
       subscribedMatchIdsRef.current.add(matchId);
       subscribeMatch(id);
+
+      void loadMatchEvents(id);
+
       fetchMatchCommentary(id)
         .then((data) => {
           if (latestMatchIdRef.current == id) {
@@ -225,7 +334,7 @@ export const useMatchData = (): UseMatchData => {
           }
         });
     },
-    [activeMatchId, subscribeMatch, unsubscribeMatch]
+    [activeMatchId, subscribeMatch, unsubscribeMatch, loadMatchEvents]
   );
 
   const unwatchMatch = useCallback(
@@ -238,6 +347,8 @@ export const useMatchData = (): UseMatchData => {
         latestMatchIdRef.current = null;
         setCommentary([]);
         setIsCommentaryLoading(false);
+        setEvents([]);
+        setIsEventsLoading(false);
       }
     },
     [activeMatchId, unsubscribeMatch]
@@ -249,6 +360,8 @@ export const useMatchData = (): UseMatchData => {
     error,
     commentary,
     isCommentaryLoading,
+    events,
+    isEventsLoading,
     wsError,
     status,
     activeMatchId,
@@ -257,5 +370,6 @@ export const useMatchData = (): UseMatchData => {
     watchMatch,
     unwatchMatch,
     reloadMatches: loadMatches,
+
   };
 };

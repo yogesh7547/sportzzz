@@ -36,10 +36,48 @@ export interface CommentaryResponse {
   data: Commentary[];
 }
 
+export interface MatchEvent {
+  id: string | number;
+  matchId: string | number;
+
+  provider?: string | null;
+  externalEventId?: string | null;
+
+  type: string;
+
+  minute?: number | null;
+  addedTime?: number | null;
+  period?: string | null;
+
+  team?: string | null;
+  player?: string | null;
+  relatedPlayer?: string | null;
+
+  description?: string | null;
+  details?: Record<string, unknown> | null;
+
+  occurredAt?: string | null;
+  createdAt: string;
+}
+
+export interface MatchEventsResponse {
+  data: MatchEvent[];
+  pagination: {
+    limit: number;
+    hasMore: boolean;
+    nextCursor: number | null;
+  };
+}
+
 // WebSocket Message Types
 export interface WSMessageCommentary {
   type: 'commentary';
   data: Commentary;
+}
+
+export interface WSMessageMatchEvent {
+  type: 'match_event';
+  data: MatchEvent;
 }
 
 export interface WSMessageScore {
@@ -91,6 +129,7 @@ export interface WSMessageUnsubscribedAll {
 
 export type WSMessage =
   | WSMessageCommentary
+  | WSMessageMatchEvent
   | WSMessageScore
   | WSMessageWelcome
   | WSMessagePong
