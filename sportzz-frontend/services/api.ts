@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "../constants";
-import { CommentaryResponse, MatchResponse } from "../types";
+import { CommentaryResponse, MatchResponse,MatchEventsResponse } from "../types";
 
 export const fetchMatches = async (limit = 50): Promise<MatchResponse> => {
   try {
@@ -40,4 +40,31 @@ export const fetchMatchCommentary = async (
   } catch (error) {
     throw error;
   }
+};
+
+export const fetchMatchEvents = async (
+  matchId: string | number,
+  limit = 50,
+  beforeId?: number
+): Promise<MatchEventsResponse> => {
+  const params = new URLSearchParams({
+    limit: String(limit),
+  });
+
+  if (beforeId !== undefined) {
+    params.set("beforeId", String(beforeId));
+  }
+
+  const response = await fetch(
+    `${API_BASE_URL}/matches/${matchId}/events?${params.toString()}`,
+    {
+      method: "GET",
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`API error: ${response.status} ${response.statusText}`);
+  }
+
+  return response.json();
 };

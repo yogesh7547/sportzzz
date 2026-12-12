@@ -1,116 +1,260 @@
-import React from 'react';
-import { Commentary } from '../types';
+
+import React, { useState } from 'react';
+import { Commentary, MatchEvent } from '../types';
 
 interface LiveFeedProps {
   messages: Commentary[];
+  events: MatchEvent[];
   isActive: boolean;
   isLoading?: boolean;
+  isEventsLoading?: boolean;
 }
 
-const formatMinute = (minute?: number) => {
-  if (minute === undefined || minute === null) {
-    return null;
-  }
-  return `${minute}'`;
+type FeedTab = 'events' | 'commentary';
+
+const formatEventType = (type: string) =>
+  type.replace(/_/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+
+const getEventIcon = (type: string) => {
+  const normalized = type.toLowerCase();
+
+  if (normalized.includes('goal')) return '⚽';
+  if (normalized.includes('yellow')) return '🟨';
+  if (normalized.includes('red')) return '🟥';
+  if (normalized.includes('substitution')) return '🔄';
+  if (normalized.includes('half')) return '⏱️';
+  if (normalized.includes('penalty')) return '⚽';
+
+  return '📌';
 };
 
-const formatMetadata = (metadata?: Record<string, unknown>) => {
-  if (!metadata || Object.keys(metadata).length === 0) {
-    return null;
-  }
-  try {
-    return JSON.stringify(metadata);
-  } catch {
-    return null;
-  }
+const getEventMinute = (event: MatchEvent) => {
+  if (event.minute == null) return null;
+
+  return event.addedTime != null
+    ? `${event.minute}+${event.addedTime}'`
+    : `${event.minute}'`;
 };
 
-export const LiveFeed: React.FC<LiveFeedProps> = ({ messages, isActive, isLoading }) => {
+const formatTime = (value?: string | null) => {
+  if (!value) return null;
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+
+  return date.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
+
+export const LiveFeed: React.FC<LiveFeedProps> = ({
+  messages,
+  events,
+  isActive,
+  isLoading,
+  isEventsLoading,
+}) => {
+  const [activeTab, setActiveTab] = useState<FeedTab>('events');
+
   if (!isActive) {
     return (
       <div className="h-full flex flex-col items-center justify-center text-center p-8 bg-gray-50 border-2 border-black rounded-2xl border-dashed">
         <div className="w-16 h-16 bg-brand-yellow rounded-full border-2 border-black flex items-center justify-center mb-4">
-          <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z" />
-          </svg>
+          <span className="text-3xl">⚽</span>
         </div>
         <h3 className="font-bold text-xl mb-2">No Match Selected</h3>
-        <p className="text-gray-500 max-w-xs">Select a match from the list to view live commentary and real-time updates.</p>
+        <p className="text-gray-500 max-w-xs">
+          Select a match to follow its events and commentary.
+        </p>
       </div>
     );
   }
 
+  const loading = activeTab === 'events' ? isEventsLoading : isLoading;
+  const isEmpty = activeTab === 'events'
+    ? events.length === 0
+    : messages.length === 0;
+
   return (
     <div className="flex flex-col h-full bg-white border-2 border-black rounded-2xl overflow-hidden shadow-hard">
-      <div className="p-4 bg-brand-blue border-b-2 border-black flex justify-between items-center">
-        <h3 className="font-bold text-lg">Live Commentary</h3>
-        <span className="text-xs bg-white px-2 py-0.5 border border-black rounded-md font-medium">Real-time</span>
+      {/* Header */}
+      <div className="p-4 bg-brand-blue border-b-2 border-black">
+        <div className="flex justify-between items-center mb-3">
+          <h3 className="font-bold text-lg">Match Center</h3>
+          <span className="text-xs bg-white px-2 py-0.5 border border-black rounded-md font-medium">
+            Real-time
+          </span>
+        </div>
+
+        {/* Tabs */}
+        <div className="flex gap-2">
+          <button
+            onClick={() => setActiveTab('events')}
+            className={`flex-1 px-3 py-2 rounded-lg text-sm font-bold border-2 border-black transition-colors ${
+              activeTab === 'events'
+                ? 'bg-brand-yellow'
+                : 'bg-white hover:bg-gray-100'
+            }`}
+          >
+            Events ({events.length})
+          </button>
+
+          <button
+            onClick={() => setActiveTab('commentary')}
+            className={`flex-1 px-3 py-2 rounded-lg text-sm font-bold border-2 border-black transition-colors ${
+              activeTab === 'commentary'
+                ? 'bg-brand-yellow'
+                : 'bg-white hover:bg-gray-100'
+            }`}
+          >
+            Commentary ({messages.length})
+          </button>
+        </div>
       </div>
-      
-      <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar">
-        {isLoading ? (
-          <div className="text-center py-10 text-gray-400 italic">
-            Loading commentary...
+
+      {/* Feed content */}
+      <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
+        {loading ? (
+          <div className="text-center py-10 text-gray-400">
+            Loading {activeTab === 'events' ? 'match events' : 'commentary'}...
           </div>
-        ) : messages.length === 0 ? (
-          <div className="text-center py-10 text-gray-400 italic">
-            Waiting for updates...
+        ) : isEmpty ? (
+          <div className="text-center py-10 text-gray-400">
+            <p className="font-semibold">
+              {activeTab === 'events'
+                ? 'No match events yet'
+                : 'No commentary yet'}
+            </p>
+            <p className="text-sm mt-1">
+              Updates will appear here when available.
+            </p>
+          </div>
+        ) : activeTab === 'events' ? (
+          <div className="space-y-4">
+            {events.map((event) => {
+              const minute = getEventMinute(event);
+              const timestamp = formatTime(
+                event.occurredAt ?? event.createdAt
+              );
+
+              return (
+                <div
+                  key={event.id}
+                  className="flex gap-3 animate-in fade-in duration-300"
+                >
+                  <div className="flex flex-col items-center">
+                    <div className="w-9 h-9 shrink-0 rounded-full border-2 border-black bg-brand-yellow flex items-center justify-center">
+                      <span>{getEventIcon(event.type)}</span>
+                    </div>
+                    <div className="w-0.5 flex-1 bg-gray-200 mt-2" />
+                  </div>
+
+                  <div className="flex-1 min-w-0 pb-4">
+                    <div className="flex flex-wrap items-center gap-2 mb-2">
+                      <span className="text-xs font-bold uppercase tracking-wide">
+                        {formatEventType(event.type)}
+                      </span>
+
+                      {minute && (
+                        <span className="text-xs font-bold bg-gray-100 border border-gray-300 px-2 py-0.5 rounded-full">
+                          {minute}
+                        </span>
+                      )}
+
+                      {event.period && (
+                        <span className="text-xs text-gray-500">
+                          {event.period}
+                        </span>
+                      )}
+                    </div>
+
+                    {(event.player || event.team) && (
+                      <p className="text-xs font-semibold text-gray-600 mb-2">
+                        {event.player || 'Unknown player'}
+                        {event.team ? ` · ${event.team}` : ''}
+                      </p>
+                    )}
+
+                    <div className="bg-gray-50 border border-gray-200 rounded-xl p-3">
+                      <p className="text-sm font-medium text-gray-800">
+                        {event.description || formatEventType(event.type)}
+                      </p>
+
+                      {event.relatedPlayer && (
+                        <p className="text-xs text-gray-500 mt-2">
+                          Related player: {event.relatedPlayer}
+                        </p>
+                      )}
+                    </div>
+
+                    {timestamp && (
+                      <p className="text-[11px] text-gray-400 mt-2">
+                        {timestamp}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
           </div>
         ) : (
-          messages.map((msg) => {
-            const timestamp = msg.createdAt ? new Date(msg.createdAt) : new Date();
-            const minuteLabel = formatMinute(msg.minute);
-            const metadataLabel = formatMetadata(msg.metadata);
-            return (
-              <div key={msg.id} className="animate-in fade-in slide-in-from-top-2 duration-300">
-                <div className="flex gap-3">
-                  <div className="flex flex-col items-center gap-1 mt-1">
-                     <div className="w-2 h-2 rounded-full bg-brand-yellow border border-black"></div>
-                     <div className="w-0.5 h-full bg-gray-200"></div>
+          <div className="space-y-3">
+            {messages.map((msg) => {
+              const timestamp = formatTime(msg.createdAt);
+              const minute = msg.minute != null ? `${msg.minute}'` : null;
+
+              return (
+                <div
+                  key={msg.id}
+                  className="flex gap-3 animate-in fade-in duration-300"
+                >
+                  <div className="flex flex-col items-center">
+                    <div className="w-2 h-2 rounded-full bg-brand-yellow border border-black mt-1" />
+                    <div className="w-0.5 flex-1 bg-gray-200 mt-1" />
                   </div>
-                  <div className="pb-4">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-1">
-                      <span className="font-mono text-gray-400">
-                        {timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                      </span>
-                      {minuteLabel && (
+
+                  <div className="flex-1 pb-3 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs text-gray-500 mb-2">
+                      {timestamp && <span>{timestamp}</span>}
+
+                      {minute && (
                         <span className="px-2 py-0.5 bg-gray-100 border border-gray-200 rounded-full font-semibold">
-                          {minuteLabel}
+                          {minute}
                         </span>
                       )}
-                      {msg.sequence !== undefined && msg.sequence !== null && (
-                        <span className="px-2 py-0.5 bg-gray-100 border border-gray-200 rounded-full font-semibold">
-                          Seq {msg.sequence}
-                        </span>
-                      )}
+
                       {msg.period && (
                         <span className="px-2 py-0.5 bg-gray-100 border border-gray-200 rounded-full">
                           {msg.period}
                         </span>
                       )}
+
                       {msg.eventType && (
-                        <span className="px-2 py-0.5 bg-brand-yellow border border-black rounded-full font-semibold uppercase tracking-wide text-[10px]">
+                        <span className="px-2 py-0.5 bg-brand-yellow border border-black rounded-full font-semibold uppercase text-[10px]">
                           {msg.eventType}
                         </span>
                       )}
                     </div>
+
                     {(msg.actor || msg.team) && (
-                      <div className="text-xs font-semibold text-gray-700 mb-2">
-                        {msg.actor ? msg.actor : 'Unknown'}{msg.team ? ` · ${msg.team}` : ''}
-                      </div>
+                      <p className="text-xs font-semibold text-gray-700 mb-2">
+                        {msg.actor || 'Unknown'}
+                        {msg.team ? ` · ${msg.team}` : ''}
+                      </p>
                     )}
+
                     <p className="text-sm font-medium text-gray-800 leading-relaxed bg-gray-50 p-3 rounded-xl rounded-tl-none border border-gray-200">
                       {msg.message}
                     </p>
-                    {metadataLabel && (
-                      <div className="mt-2 text-[11px] font-mono text-gray-500 bg-white border border-gray-200 px-2 py-1 rounded">
-                        {metadataLabel}
-                      </div>
-                    )}
+
                     {msg.tags && msg.tags.length > 0 && (
                       <div className="flex flex-wrap gap-2 mt-2">
                         {msg.tags.map((tag) => (
-                          <span key={`${msg.id}-${tag}`} className="text-[10px] uppercase tracking-wide text-gray-500 bg-white border border-gray-200 px-2 py-0.5 rounded-full">
+                          <span
+                            key={`${msg.id}-${tag}`}
+                            className="text-[10px] uppercase tracking-wide text-gray-500 bg-white border border-gray-200 px-2 py-0.5 rounded-full"
+                          >
                             {tag}
                           </span>
                         ))}
@@ -118,9 +262,9 @@ export const LiveFeed: React.FC<LiveFeedProps> = ({ messages, isActive, isLoadin
                     )}
                   </div>
                 </div>
-              </div>
-            );
-          })
+              );
+            })}
+          </div>
         )}
       </div>
     </div>

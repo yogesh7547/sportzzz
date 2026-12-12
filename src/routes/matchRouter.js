@@ -1,14 +1,17 @@
+
 import { Router } from "express";
+import { desc, eq } from "drizzle-orm";
+
 import {
+  MATCH_STATUS,
   createMatchSchema,
   listMatchesQuerySchema,
   matchIdParamSchema,
   updateScoreSchema,
 } from "../validation/matches.js";
+
 import { db } from "../db/db.js";
 import { matches } from "../db/schema.js";
-import { getMatchStatus } from "../utils/match-status.js";
-import { desc , eq} from "drizzle-orm";
 
 export const matchRouter = Router();
 
@@ -18,9 +21,10 @@ matchRouter.get("/", async (req, res) => {
   const parsed = listMatchesQuerySchema.safeParse(req.query);
 
   if (!parsed.success) {
-    return res
-      .status(400)
-      .json({ error: "invalid query", details: parsed.error.issues });
+    return res.status(400).json({
+      error: "Invalid query.",
+      details: parsed.error.issues,
+    });
   }
 
   const limit = Math.min(parsed.data.limit ?? 50, MAX_LIMIT);
@@ -32,58 +36,63 @@ matchRouter.get("/", async (req, res) => {
       .limit(limit)
       .orderBy(desc(matches.createdAt));
 
-    res.json({ data });
+    return res.status(200).json({ data });
   } catch (error) {
     console.error("Error fetching matches:", error);
-    res
-      .status(500)
-      .json({
-        error: "failed to fetch matches",
-        details: JSON.stringify(error),
-      });
+
+    return res.status(500).json({
+      error: "Failed to fetch matches.",
+    });
   }
 });
 
 matchRouter.post("/", async (req, res) => {
   const parsed = createMatchSchema.safeParse(req.body);
+
   if (!parsed.success) {
-    return res
-      .status(400)
-      .json({ error: "invalid payload", details: parsed.error.issues });
+    return res.status(400).json({
+      error: "Invalid payload.",
+      details: parsed.error.issues,
+    });
   }
-  const { startTime, endTime, homeScore, awayScore } = parsed.data;
+
+  const {
+    startTime,
+    endTime,
+    homeScore,
+    awayScore,
+    ...matchData
+  } = parsed.data;
 
   try {
-    const [event] = await db
+    const [createdMatch] = await db
       .insert(matches)
       .values({
-        ...parsed.data,
+        ...matchData,
         startTime: new Date(startTime),
-        endTime: new Date(endTime),
+        endTime: endTime ? new Date(endTime) : null,
         homeScore: homeScore ?? 0,
         awayScore: awayScore ?? 0,
-        status: getMatchStatus(startTime, endTime),
+        status: MATCH_STATUS.SCHEDULED,
       })
       .returning();
-    console.log("Match created:", event);
-    console.log(
-      "Broadcast function:",
-      typeof req.app.locals.broadcastMatchCreated,
-    );
 
-    req.app.locals.broadcastMatchCreated(event);
+    req.app.locals.broadcastMatchCreated?.(createdMatch);
 
-    console.log("Broadcast function called");
-
-    res.status(201).json({ data: event });
+    return res.status(201).json({ data: createdMatch });
   } catch (error) {
     console.error("Error creating match:", error);
-    res
-      .status(500)
-      .json({
-        error: "failed to create match",
-        details: JSON.stringify(error),
+
+    // PostgreSQL unique constraint violation
+    if (error.code === "23505") {
+      return res.status(409).json({
+        error: "A match with this provider identity already exists.",
       });
+    }
+
+    return res.status(500).json({
+      error: "Failed to create match.",
+    });
   }
 });
 
@@ -112,7 +121,11 @@ matchRouter.patch("/:id/score", async (req, res) => {
 
     const [updatedMatch] = await db
       .update(matches)
-      .set({ homeScore, awayScore })
+      .set({
+        homeScore,
+        awayScore,
+        updatedAt: new Date(),
+      })
       .where(eq(matches.id, id))
       .returning();
 
@@ -122,7 +135,7 @@ matchRouter.patch("/:id/score", async (req, res) => {
       });
     }
 
-    req.app.locals.broadcastScoreUpdate({
+    req.app.locals.broadcastScoreUpdate?.({
       matchId: updatedMatch.id,
       homeScore: updatedMatch.homeScore,
       awayScore: updatedMatch.awayScore,

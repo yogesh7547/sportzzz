@@ -1,0 +1,2 @@
+DROP INDEX "match_events_provider_external_id_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "match_events_match_provider_external_id_idx" ON "match_events" USING btree ("match_id","provider","external_event_id");
