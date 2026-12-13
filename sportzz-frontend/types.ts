@@ -1,21 +1,58 @@
+
+
+export interface Competition {
+  name: string;
+  country?: string | null;
+  season?: string | null;
+}
+
+export interface Venue {
+  name: string;
+  city?: string | null;
+  country?: string | null;
+}
+
+export interface MatchClock {
+  minute?: number | null;
+  addedTime?: number | null;
+  period?: string | null;
+}
+
+
+
 export interface Match {
   id: string | number;
   sport: string;
+
   homeTeam: string;
   awayTeam: string;
-  status: string; // Allow flexible status strings from API
+
+  homeTeamLogo?: string | null;
+  awayTeamLogo?: string | null;
+
+  status: string;
+
   startTime: string;
-  endTime?: string;
+  endTime?: string | null;
+
   homeScore: number;
   awayScore: number;
+
+  competition?: Competition | null;
+  venue?: Venue | null;
+  clock?: MatchClock | null;
+
   createdAt?: string;
 }
+
 
 export interface MatchResponse {
   data: Match[];
 }
 
+
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error';
+
 
 export interface Commentary {
   id: string | number;

@@ -17,6 +17,38 @@ export const MATCH_SOURCE = {
   MANUAL: "manual",
 };
 
+// Reusable status validation
+export const matchStatusSchema = z.enum([
+  "scheduled",
+  "live",
+  "halftime",
+  "finished",
+  "postponed",
+  "cancelled",
+  "suspended",
+]);
+
+// Competition metadata
+export const competitionSchema = z.object({
+  name: z.string().trim().min(1),
+  country: z.string().trim().nullable().optional(),
+  season: z.string().trim().nullable().optional(),
+});
+
+// Venue metadata
+export const venueSchema = z.object({
+  name: z.string().trim().min(1),
+  city: z.string().trim().nullable().optional(),
+  country: z.string().trim().nullable().optional(),
+});
+
+// Live match clock
+export const matchClockSchema = z.object({
+  minute: z.number().int().nonnegative().nullable().optional(),
+  addedTime: z.number().int().nonnegative().nullable().optional(),
+  period: z.string().trim().nullable().optional(),
+});
+
 export const listMatchesQuerySchema = z.object({
   limit: z.coerce.number().int().positive().max(100).optional(),
 });
@@ -28,20 +60,27 @@ export const matchIdParamSchema = z.object({
 export const createMatchSchema = z
   .object({
     sport: z.string().trim().min(1),
+
     homeTeam: z.string().trim().min(1),
     awayTeam: z.string().trim().min(1),
 
-    // Source and provider identity
-    source: z
-      .enum(["simulator", "external_api", "manual"])
-      .default("manual"),
+    homeTeamLogo: z.url().nullable().optional(),
+    awayTeamLogo: z.url().nullable().optional(),
+
+    status: matchStatusSchema.optional(),
+
+    source: z.enum([
+      "simulator",
+      "external_api",
+      "manual",
+    ]).default("manual"),
+
     provider: z.string().trim().min(1).nullable().optional(),
     externalMatchId: z.string().trim().min(1).nullable().optional(),
 
-    // Match metadata
-    competition: z.record(z.string(), z.unknown()).nullable().optional(),
-    venue: z.record(z.string(), z.unknown()).nullable().optional(),
-    clock: z.record(z.string(), z.unknown()).nullable().optional(),
+    competition: competitionSchema.nullable().optional(),
+    venue: venueSchema.nullable().optional(),
+    clock: matchClockSchema.nullable().optional(),
 
     startTime: z.iso.datetime(),
     endTime: z.iso.datetime().nullable().optional(),
@@ -73,6 +112,14 @@ export const createMatchSchema = z
         message:
           "provider and externalMatchId are required for external API matches",
       });
+    }
+
+    if (
+      data.status === "live" &&
+      data.clock?.minute == null
+    ) {
+      // A live match can initially have an unknown minute.
+      // This is intentionally not a validation error.
     }
   });
 
