@@ -30,7 +30,7 @@ function cleanupSubscriptions(socket) {
 }
 
 function sendJson(socket, payload) {
-  if (socket.readyState != WebSocket.OPEN) return;
+  if (socket.readyState !== WebSocket.OPEN) return;
 
   socket.send(JSON.stringify(payload));
 }
@@ -38,12 +38,7 @@ function sendJson(socket, payload) {
 const MAX_BUFFERED_AMOUNT = 1024 * 1024;
 
 function broadcastToAll(wss, payload) {
-  console.log("Broadcasting payload:", payload);
-  console.log("Connected clients:", wss.clients.size);
-
   for (const client of wss.clients) {
-    console.log("Client state:", client.readyState);
-
     if (client.readyState !== WebSocket.OPEN) continue;
 
     if (client.bufferedAmount > MAX_BUFFERED_AMOUNT) {
@@ -112,20 +107,46 @@ export function attatchWebsocketServer(server) {
     maxPayload: 1024 * 1024, // 1MB
   });
 
+  const allowedOrigins = [
+    "http://localhost:3000",
+    process.env.FRONTEND_URL,
+  ].filter(Boolean);
+
   server.on("upgrade", async (req, socket, head) => {
     try {
-      if (new URL(req.url, "http://localhost").pathname !== "/ws") return;
+      const pathname = new URL(req.url, "http://localhost").pathname;
 
+      // Allow only the WebSocket endpoint.
+      if (pathname !== "/ws") {
+        socket.destroy();
+        return;
+      }
+
+      // Validate browser origin.
+      const origin = req.headers.origin;
+
+      if (origin && !allowedOrigins.includes(origin)) {
+        socket.write(
+          "HTTP/1.1 403 Forbidden\r\n" + "Connection: close\r\n" + "\r\n",
+        );
+        socket.destroy();
+        return;
+      }
+
+      // Apply Arcjet protection.
       if (wsArcjet) {
         const decision = await wsArcjet.protect(req);
 
         if (decision.isDenied()) {
           const isRateLimit = decision.reason.isRateLimit();
+
           const statusCode = isRateLimit ? 429 : 403;
           const statusText = isRateLimit
             ? "Too Many Requests"
             : "Access Denied";
+
           const body = `${statusText}\n`;
+
           const response = [
             `HTTP/1.1 ${statusCode} ${statusText}`,
             "Connection: close",
@@ -140,11 +161,12 @@ export function attatchWebsocketServer(server) {
         }
       }
 
+      // Complete the WebSocket handshake.
       wss.handleUpgrade(req, socket, head, (ws) => {
         wss.emit("connection", ws, req);
       });
     } catch (err) {
-      console.error("ws connection error ", err);
+      console.error("[WS] Connection error:", err);
       socket.destroy();
     }
   });
@@ -172,7 +194,6 @@ export function attatchWebsocketServer(server) {
     socket.on("close", () => {
       cleanupSubscriptions(socket);
     });
-    
   });
 
   const interval = setInterval(() => {

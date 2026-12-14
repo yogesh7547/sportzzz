@@ -1,4 +1,5 @@
 
+import "dotenv/config";
 import AgentAPI from "apminsight";
 AgentAPI.config();
 
@@ -19,10 +20,25 @@ const app = express();
 
 const server= http.createServer(app);
 
-app.use(cors({
-    origin: "http://localhost:3000",
+const allowedOrigins = [
+  "http://localhost:3000",
+  process.env.FRONTEND_URL,
+].filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests without an Origin header (e.g. server-to-server).
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error("Not allowed by CORS"));
+    },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-}));
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
 
 app.use(express.json()); 
 
