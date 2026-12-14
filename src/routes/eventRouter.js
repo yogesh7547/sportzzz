@@ -12,6 +12,7 @@ import {
 } from "../validation/events.js";
 
 import { createMatchEvent } from "../services/event.service.js";
+import { generateEventCommentary } from "../services/ai/ai.service.js";
 
 export const eventRouter = Router({ mergeParams: true });
 
@@ -140,8 +141,15 @@ eventRouter.post("/", async (req, res) => {
       });
     }
 
-    // 6. Broadcast only newly created events.
+    // 6. Broadcast the newly created event immediately.
     req.app.locals.broadcastMatchEvent?.(matchId, result.event);
+
+    // 7. Generate AI commentary in the background.
+    void generateEventCommentary({
+      matchId,
+      event: result.event,
+      broadcastCommentary: req.app.locals.broadcastCommentary,
+    });
 
     return res.status(201).json({
       data: result.event,

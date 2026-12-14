@@ -43,6 +43,8 @@ export const matches = pgTable(
     // Team information (we can normalize into teams later)
     homeTeam: text("home_team").notNull(),
     awayTeam: text("away_team").notNull(),
+    homeTeamLogo: text("home_team_logo"),
+    awayTeamLogo: text("away_team_logo"),
 
     // Match state
     status: matchStatus("status").notNull().default("scheduled"),

@@ -61,6 +61,7 @@ matchRouter.post("/", async (req, res) => {
     endTime,
     homeScore,
     awayScore,
+    status,
     ...matchData
   } = parsed.data;
 
@@ -73,7 +74,7 @@ matchRouter.post("/", async (req, res) => {
         endTime: endTime ? new Date(endTime) : null,
         homeScore: homeScore ?? 0,
         awayScore: awayScore ?? 0,
-        status: MATCH_STATUS.SCHEDULED,
+        status: status ?? MATCH_STATUS.SCHEDULED,
       })
       .returning();
 
@@ -83,7 +84,6 @@ matchRouter.post("/", async (req, res) => {
   } catch (error) {
     console.error("Error creating match:", error);
 
-    // PostgreSQL unique constraint violation
     if (error.code === "23505") {
       return res.status(409).json({
         error: "A match with this provider identity already exists.",

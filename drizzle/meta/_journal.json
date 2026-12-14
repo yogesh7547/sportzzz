@@ -22,6 +22,13 @@
       "when": 1797012290458,
       "tag": "0002_productive_pandemic",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797142979176,
+      "tag": "0003_square_spyke",
+      "breakpoints": true
     }
   ]
 }
