@@ -1,24 +1,9 @@
-
 import "dotenv/config";
 
-const supportedProviders = ["groq", "gemini",];
+const provider = process.env.AI_PROVIDER || "groq";
 
-const primaryProvider = process.env.AI_PROVIDER || "groq";
-const fallbackProvider = process.env.AI_FALLBACK_PROVIDER || "gemini";
-
-if (!supportedProviders.includes(primaryProvider)) {
-  throw new Error(`Unsupported AI provider: ${primaryProvider}`);
+if (provider !== "groq") {
+  throw new Error(`Unsupported AI provider: ${provider}`);
 }
 
-if (!supportedProviders.includes(fallbackProvider)) {
-  throw new Error(`Unsupported AI fallback provider: ${fallbackProvider}`);
-}
-
-if (primaryProvider === fallbackProvider) {
-  throw new Error("Primary and fallback AI providers must be different.");
-}
-
-export const aiConfig = {
-  primaryProvider,
-  fallbackProvider,
-};
+export const aiConfig = { provider };
